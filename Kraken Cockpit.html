@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kraken Cockpit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+  html, body { margin:0; padding:0; background:#000; width:100%; height:100%; overflow:hidden; }
+  body { display:flex; align-items:center; justify-content:center; }
+  svg { width:min(100vw,100vh); height:min(100vw,100vh); display:block; font-family:'Saira Condensed', 'Arial Narrow', sans-serif; }
+  .arc-fill { transition: stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1), stroke .6s; }
+  .tip { transition: cx .9s cubic-bezier(.2,.8,.2,1), cy .9s cubic-bezier(.2,.8,.2,1), fill .6s; }
+  .lbl { fill:#7f93ad; font-weight:500; letter-spacing:4px; }
+  .big { fill:#fff; font-weight:700; }
+  .unit { fill:#4fb3ff; font-weight:500; }
+  .sub { fill:#8fa3bd; font-weight:300; letter-spacing:2px; }
+  .tick-lbl { fill:#5f7390; font-size:20px; font-weight:500; }
+  .hot .big { fill:#ff4a3d; }
+  .mode { transition: fill .6s; }
+</style>
+</head>
+<body>
+<svg id="dash" viewBox="0 0 640 640" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#0d1b2e"/>
+      <stop offset="70%" stop-color="#050a12"/>
+      <stop offset="100%" stop-color="#000"/>
+    </radialGradient>
+    <linearGradient id="coolGrad" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#0a3d91"/>
+      <stop offset="60%" stop-color="#1f8bff"/>
+      <stop offset="100%" stop-color="#9fe0ff"/>
+    </linearGradient>
+    <linearGradient id="hotGrad" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#1f8bff"/>
+      <stop offset="55%" stop-color="#ff7a2e"/>
+      <stop offset="100%" stop-color="#ff2a2a"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <path d="M16 0H0V16" fill="none" stroke="#0f2238" stroke-width="1"/>
+    </pattern>
+    <clipPath id="round"><circle cx="320" cy="320" r="320"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#round)">
+    <rect width="640" height="640" fill="url(#bg)"/>
+    <circle cx="320" cy="320" r="230" fill="url(#grid)" opacity=".35"/>
+    <circle cx="320" cy="320" r="230" fill="none" stroke="#12304f" stroke-width="1.5"/>
+  </g>
+
+  <g id="ticks"></g>
+
+  <!-- track arcs -->
+  <path id="cpuTrack" fill="none" stroke="#0e1c2d" stroke-width="22" stroke-linecap="butt"/>
+  <path id="gpuTrack" fill="none" stroke="#0e1c2d" stroke-width="22" stroke-linecap="butt"/>
+  <!-- fill arcs -->
+  <path id="cpuArc" class="arc-fill" fill="none" stroke="url(#coolGrad)" stroke-width="22" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100" filter="url(#glow)"/>
+  <path id="gpuArc" class="arc-fill" fill="none" stroke="url(#coolGrad)" stroke-width="22" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100" filter="url(#glow)"/>
+  <circle id="cpuTip" class="tip" r="9" fill="#e6f6ff" filter="url(#glow)"/>
+  <circle id="gpuTip" class="tip" r="9" fill="#e6f6ff" filter="url(#glow)"/>
+
+
+  <!-- center readouts -->
+  <g id="cpuBlock">
+    <text x="320" y="128" class="lbl" font-size="24" text-anchor="middle">CPU</text>
+    <text x="320" y="238" class="big" font-size="118" text-anchor="middle"><tspan id="cpuTemp">--</tspan><tspan class="unit" font-size="48" dy="-52">°C</tspan></text>
+    <text x="320" y="272" class="sub" font-size="22" text-anchor="middle"><tspan id="cpuLoad">--</tspan>% LOAD · <tspan id="cpuClock">--</tspan> GHz</text>
+  </g>
+
+  <line x1="160" y1="314" x2="480" y2="314" stroke="#1f8bff" stroke-width="2" opacity=".55"/>
+  <rect x="268" y="300" width="104" height="28" rx="14" fill="#050a12" stroke="#1f8bff" stroke-width="1.5"/>
+  <text x="320" y="321" class="sub" font-size="18" text-anchor="middle" fill="#9fd4ff">💧 <tspan id="liquid">--</tspan>°</text>
+
+  <g id="gpuBlock">
+    <text x="320" y="370" class="lbl" font-size="24" text-anchor="middle">GPU</text>
+    <text x="320" y="480" class="big" font-size="118" text-anchor="middle"><tspan id="gpuTemp">--</tspan><tspan class="unit" font-size="48" dy="-52">°C</tspan></text>
+    <text x="320" y="514" class="sub" font-size="22" text-anchor="middle"><tspan id="gpuLoad">--</tspan>% LOAD</text>
+  </g>
+
+  <!-- drive mode pill -->
+  <rect id="modePill" x="250" y="548" width="140" height="36" rx="18" fill="none" stroke="#1f8bff" stroke-width="2"/>
+  <text id="mode" class="mode" x="320" y="574" font-size="24" font-weight="700" letter-spacing="5" text-anchor="middle" fill="#4fb3ff">COMFORT</text>
+</svg>
+
+<script>
+(function () {
+  // ---- settings you can tweak ----
+  const MIN_T = 20, MAX_T = 100, HOT_T = 85;
+  const CX = 320, CY = 320, R = 284;
+  // angles measured clockwise from 12 o'clock
+  const CPU_START = 215, CPU_END = 335;   // left side, fills upward
+  const GPU_START = 145, GPU_END = 25;    // right side, fills upward
+
+  const pt = (a, r) => {
+    const rad = a * Math.PI / 180;
+    return [CX + r * Math.sin(rad), CY - r * Math.cos(rad)];
+  };
+  const arcPath = (a0, a1, r) => {
+    const [x0, y0] = pt(a0, r), [x1, y1] = pt(a1, r);
+    const sweep = a1 > a0 ? 1 : 0;
+    return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 0 ${sweep} ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+  };
+  const $ = id => document.getElementById(id);
+
+  ['cpuTrack', 'cpuArc'].forEach(id => $(id).setAttribute('d', arcPath(CPU_START, CPU_END, R)));
+  ['gpuTrack', 'gpuArc'].forEach(id => $(id).setAttribute('d', arcPath(GPU_START, GPU_END, R)));
+
+  // ticks + labels
+  const ns = 'http://www.w3.org/2000/svg';
+  const ticks = $('ticks');
+  function drawTicks(a0, a1) {
+    for (let t = MIN_T; t <= MAX_T; t += 5) {
+      const f = (t - MIN_T) / (MAX_T - MIN_T);
+      const a = a0 + (a1 - a0) * f;
+      const major = t % 20 === 0;
+      const [x0, y0] = pt(a, R - 16);
+      const [x1, y1] = pt(a, R - (major ? 34 : 24));
+      const l = document.createElementNS(ns, 'line');
+      l.setAttribute('x1', x0); l.setAttribute('y1', y0);
+      l.setAttribute('x2', x1); l.setAttribute('y2', y1);
+      l.setAttribute('stroke', t >= HOT_T ? '#ff3b30' : (major ? '#8fb6e0' : '#35506f'));
+      l.setAttribute('stroke-width', major ? 3 : 2);
+      ticks.appendChild(l);
+      if (major) {
+        const [tx, ty] = pt(a, R - 52);
+        const s = document.createElementNS(ns, 'text');
+        s.setAttribute('x', tx); s.setAttribute('y', ty + 7);
+        s.setAttribute('text-anchor', 'middle');
+        s.setAttribute('class', 'tick-lbl');
+        if (t >= HOT_T) s.setAttribute('fill', '#ff3b30');
+        s.textContent = t;
+        ticks.appendChild(s);
+      }
+    }
+  }
+  drawTicks(CPU_START, CPU_END);
+  drawTicks(GPU_START, GPU_END);
+
+  // smooth number tween
+  const shown = {};
+  function tweenText(id, target, decimals = 0) {
+    if (target == null || isNaN(target)) { $(id).textContent = '--'; return; }
+    const from = shown[id] ?? target;
+    const t0 = performance.now(), dur = 700;
+    shown[id] = target;
+    function step(now) {
+      const k = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      $(id).textContent = (from + (target - from) * e).toFixed(decimals);
+      if (k < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  function setGauge(prefix, temp, a0, a1) {
+    if (temp == null) return;
+    const f = Math.max(0, Math.min(1, (temp - MIN_T) / (MAX_T - MIN_T)));
+    $(prefix + 'Arc').setAttribute('stroke-dashoffset', (100 - f * 100).toFixed(2));
+    const hot = temp >= HOT_T;
+    $(prefix + 'Arc').setAttribute('stroke', hot ? 'url(#hotGrad)' : 'url(#coolGrad)');
+    const [x, y] = pt(a0 + (a1 - a0) * f, R);
+    $(prefix + 'Tip').setAttribute('cx', x); $(prefix + 'Tip').setAttribute('cy', y);
+    $(prefix + 'Tip').setAttribute('fill', hot ? '#ffd0c8' : '#e6f6ff');
+    $(prefix + 'Block').classList.toggle('hot', hot);
+  }
+
+  function setMode(loadPct) {
+    let m = 'COMFORT', c = '#4fb3ff';
+    if (loadPct >= 75) { m = 'RACE'; c = '#ff3b30'; }
+    else if (loadPct >= 35) { m = 'SPORT'; c = '#ffffff'; }
+    $('mode').textContent = m;
+    $('mode').setAttribute('fill', c);
+    $('modePill').setAttribute('stroke', c);
+  }
+
+  function render(d) {
+    const cpu = (d.cpus && d.cpus[0]) || {};
+    const gpu = (d.gpus && (d.gpus.find(g => g.temperature != null && g.load != null && g.load > 0) || d.gpus[d.gpus.length - 1])) || {};
+    const liquid = d.kraken && d.kraken.liquidTemperature;
+
+    tweenText('cpuTemp', cpu.temperature);
+    tweenText('gpuTemp', gpu.temperature);
+    tweenText('cpuLoad', cpu.load != null ? cpu.load * 100 : null);
+    tweenText('gpuLoad', gpu.load != null ? gpu.load * 100 : null);
+    tweenText('cpuClock', cpu.frequency != null ? cpu.frequency / 1000 : null, 1);
+    tweenText('liquid', liquid);
+
+    setGauge('cpu', cpu.temperature, CPU_START, CPU_END);
+    setGauge('gpu', gpu.temperature, GPU_START, GPU_END);
+    setMode(Math.max((cpu.load || 0), (gpu.load || 0)) * 100);
+  }
+
+  // ---- demo mode (runs until real CAM data arrives) ----
+  let demo = true, tick = 0;
+  const demoTimer = setInterval(() => {
+    if (!demo) return clearInterval(demoTimer);
+    tick++;
+    const w = (Math.sin(tick / 6) + 1) / 2;
+    render({
+      cpus: [{ temperature: 38 + w * 52 + Math.random() * 2, load: w, frequency: 4200 + w * 1400 }],
+      gpus: [{ temperature: 34 + w * 40 + Math.random() * 2, load: Math.max(0, w - .1) }],
+      kraken: { liquidTemperature: 29 + w * 6 }
+    });
+  }, 1000);
+
+  // ---- NZXT CAM hook ----
+  window.nzxt = {
+    v1: {
+      onMonitoringDataUpdate: (data) => { demo = false; render(data); }
+    }
+  };
+})();
+</script>
+</body>
+</html>
